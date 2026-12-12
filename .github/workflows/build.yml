@@ -5,8 +5,17 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Rozpakuj
-        run: unzip -o GhostBuilder*.zip
+      - name: Znajdz projekt
+        run: |
+          zip=$(find . -iname '*ghostbuilder*.zip' | head -n1)
+          if [ -n "$zip" ]; then unzip -oq "$zip"; fi
+          file=$(grep -rl "pl.ghostbuilder" --include=build.gradle . | head -n1)
+          if [ -z "$file" ]; then
+            echo "BRAK PROJEKTU - w repo sa tylko te pliki:"
+            find . -type f -not -path './.git/*'
+            exit 1
+          fi
+          echo "DIR=$(dirname "$file")" >> "$GITHUB_ENV"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -15,14 +24,15 @@ jobs:
         with:
           gradle-version: '9.2.0'
       - name: Build
-        working-directory: GhostBuilder
         run: |
+          cd "$DIR"
           set -o pipefail
-          gradle build --stacktrace 2>&1 | tee build.log
+          gradle build --stacktrace 2>&1 | tee "$GITHUB_WORKSPACE/build.log"
       - name: Show errors
         if: failure()
-        run: grep -E "error:|What went wrong|symbol:|location:|^> " -A2 GhostBuilder/build.log | head -80
+        run: |
+          if [ -f build.log ]; then grep -E "error:|What went wrong|symbol:|location:|^> " -A2 build.log | head -80; fi
       - uses: actions/upload-artifact@v4
         with:
           name: ghostbuilder-mod
-          path: GhostBuilder/build/libs/*.jar
+          path: '**/build/libs/*.jar'
